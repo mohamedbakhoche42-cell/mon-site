@@ -280,5 +280,31 @@ function sync(){
 draw();
 sync();
 </script>
+  <script>
+(function(){
+var n=document.getElementById("pname"),box=document.createElement("div");
+box.innerHTML='<input class="inp" id="cq" placeholder="باركود أو بداية الاسم بالفرنسية"><button class="btn blue" type="button" id="cb">🔎 بحث في الدليل</button><div id="cres"></div>';
+n.parentNode.insertBefore(box,n);
+var res=document.getElementById("cres");
+function pick(name){n.value=name;document.getElementById("eid").value="";document.getElementById("sbtn").textContent="➕ إضافة المنتج";res.textContent="";document.getElementById("pprice").focus()}
+function show(docs){
+  res.textContent=docs.length?"":"لا توجد نتيجة";
+  docs.forEach(function(d){
+    var name=d.fields.name.stringValue,b=document.createElement("button");
+    b.type="button";b.className="btn gray";b.textContent=name;b.onclick=function(){pick(name)};res.appendChild(b);
+  });
+}
+function json(r){if(r.status==403)throw new Error("القواعد تمنع القراءة");if(r.status==404)return {};if(!r.ok)throw new Error("خطأ "+r.status);return r.json()}
+function f(op,v){return {fieldFilter:{field:{fieldPath:"name_lower"},op:op,value:{stringValue:v}}}}
+document.getElementById("cb").onclick=function(){
+  var q=document.getElementById("cq").value.trim().toLowerCase();if(!q)return;
+  res.textContent="جاري البحث...";
+  var p=/^\d+$/.test(q)
+    ?fetch(U+"/catalog/"+q+"?key="+K).then(json).then(function(d){return d.fields?[d]:[]})
+    :fetch(U+":runQuery?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({structuredQuery:{from:[{collectionId:"catalog"}],where:{compositeFilter:{op:"AND",filters:[f("GREATER_THAN_OR_EQUAL",q),f("LESS_THAN",q+"\uf8ff")]}},limit:10}})}).then(json).then(function(a){return a.filter(function(x){return x.document}).map(function(x){return x.document})});
+  p.then(show).catch(function(e){res.textContent=e.message});
+};
+})();
+</script>
 </body>
 </html>
