@@ -315,7 +315,7 @@ em.className="inp";em.type="email";em.placeholder="البريد";pw.parentNode.i
 window.checkPin=function(){
   of("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:em.value.trim(),password:pw.value,returnSecureToken:true})})
   .then(function(r){return r.json()}).then(function(d){
-    if(!d.idToken)return tst("بيانات خاطئة");
+    if(!d.idToken)return alert(d.error?d.error.message:"خطأ غير معروف");
     T=d.idToken;document.getElementById("pinBox").style.display="none";document.getElementById("admPanel").style.display="block";document.getElementById("waNum").value=WA;admList();
   });
 };
