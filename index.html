@@ -141,7 +141,14 @@ var DEF=[
 {id:"l8",name:"زيت زيتون المريج",price:1300,cat:"pantry",unit:"دج / لتر",img:"https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=300&q=60"}
 ];
 var U="https://firestore.googleapis.com/v1/projects/mrej-store/databases/(default)/documents";
-var K="AIzaSyDz-kj2dEll3g_60s2JZ9Ww3ubEP0yT7VY";
+var K="const firebaseConfig = {
+  apiKey: "AIzaSyDz-kj2dEll3g_6Os2JZ9Ww3ubEP0yT7VY",
+  authDomain: "mrej-store.firebaseapp.com",
+  projectId: "mrej-store",
+  storageBucket: "mrej-store.firebasestorage.app",
+  messagingSenderId: "369099202268",
+  appId: "1:369099202268:web:72a4df558e5dd72ece5e19"
+};";
 var P=DEF.slice(),C=[],cat="all",skip=0,WA=localStorage.getItem("wa")||"213697175893",lastInv="";
 
 function tst(m){var e=document.getElementById("toast");e.textContent=m;e.style.display="block";setTimeout(function(){e.style.display="none"},2200)}
