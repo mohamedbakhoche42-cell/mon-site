@@ -305,6 +305,22 @@ document.getElementById("cb").onclick=function(){
   p.then(show).catch(function(e){res.textContent=e.message});
 };
 })();
+</script><script>
+(function(){
+var T="",of=window.fetch;
+window.fetch=function(u,o){if(T&&String(u).indexOf(U)===0){o=Object.assign({},o);o.headers=Object.assign({},o.headers,{Authorization:"Bearer "+T})}return of(u,o)};
+var pw=document.getElementById("pin"),em=document.createElement("input");
+pw.type="password";pw.placeholder="كلمة السر";
+em.className="inp";em.type="email";em.placeholder="البريد";pw.parentNode.insertBefore(em,pw);
+window.checkPin=function(){
+  of("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+K,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:em.value.trim(),password:pw.value,returnSecureToken:true})})
+  .then(function(r){return r.json()}).then(function(d){
+    if(!d.idToken)return tst("بيانات خاطئة");
+    T=d.idToken;document.getElementById("pinBox").style.display="none";document.getElementById("admPanel").style.display="block";document.getElementById("waNum").value=WA;admList();
+  });
+};
+if(location.hash!="#admin"){document.querySelector(".gear").style.display="none";document.querySelectorAll(".nav button")[2].style.display="none"}
+})();
 </script>
 </body>
 </html>
