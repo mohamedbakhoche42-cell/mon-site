@@ -58,7 +58,7 @@
   .del-btn { background:#fecaca; color:#991b1b; }
   .toast { position:fixed; bottom:85px; left:50%; transform:translateX(-50%); background:var(--primary); color:#fff; padding:8px 18px; border-radius:20px; font-size:0.82rem; font-weight:700; opacity:0; transition:opacity 0.3s; z-index:60; white-space:nowrap; }
   .toast.show { opacity:1; }
-  .empty-msg { text-align:center; padding:30px; color:var(--muted); font-size:0.9rem; grid-column:span 2; }
+  .empty-msg { text-align:center; padding:30px; color:var(--muted); font-size:0.9rem; grid-column:span 2; line-height:1.8; }
 </style>
 </head>
 <body>
@@ -94,7 +94,7 @@
   </div>
 
   <div class="section-head" id="products"><h3>المنتجات المتوفرة</h3></div>
-  <div class="products-grid" id="productsGrid"><div class="empty-msg">جاري تحميل Firebase...</div></div>
+  <div class="products-grid" id="productsGrid"><div class="empty-msg">جاري تحميل المنتجات...</div></div>
 
   <div class="bottom-nav">
     <a href="#" class="nav-item active"><span class="nav-icon">🏠</span><span>الرئيسية</span></a>
@@ -144,23 +144,12 @@
 <div class="toast" id="toast">تم ✅</div>
 
 <script>
-  // إظهار أي خطأ في السكريبت على الشاشة مباشرة
-  window.onerror = function(msg) {
-    const g = document.getElementById("productsGrid");
-    if (g) g.innerHTML = `<div class="empty-msg" style="color:#b91c1c">خطأ في التشغيل: ${msg}</div>`;
-  };
-
-  const firebaseConfig = {
-    apiKey: "AIzaSyDz-kj2dEll3g_60s2JZ9Ww3ubEP0yT7VY",
-    authDomain: "mrej-store.firebaseapp.com",
-    projectId: "mrej-store",
-    storageBucket: "mrej-store.firebasestorage.app",
-    messagingSenderId: "369099202268",
-    appId: "1:369099202268:web:72a4df558e5dd72ece5e19"
-  };
-
+  const PROJECT_ID = "mrej-store";
+  const API_KEY = "AIzaSyDz-kj2dEll3g_60s2JZ9Ww3ubEP0yT7VY";
+  const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
   const ADMIN_PIN = "1234";
-  let db = null, products = [], cart = [], currentCat = "all";
+
+  let products = [], cart = [], currentCat = "all";
   const grid = document.getElementById("productsGrid");
   const searchInput = document.getElementById("searchInput");
   const cartBadge = document.getElementById("cartBadge");
@@ -172,61 +161,65 @@
     setTimeout(() => toast.classList.remove("show"), 2000);
   }
 
-  // تحميل Firebase من عدة خوادم احتياطية
-  function loadScript(src, cb, errCb) {
-    const s = document.createElement("script");
-    s.src = src;
-    s.onload = cb;
-    s.onerror = errCb || function(){};
-    document.head.appendChild(s);
-  }
-
-  function initFirebase() {
+  async function apiFetch(url, options = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      firebase.initializeApp(firebaseConfig);
-      db = firebase.firestore();
-      fetchProducts();
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timer);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error?.message || ("HTTP " + res.status));
+      return json;
     } catch (e) {
-      grid.innerHTML = `<div class="empty-msg" style="color:#b91c1c">فشل تهيئة Firebase: ${e.message}</div>`;
+      clearTimeout(timer);
+      if (e.name === "AbortError") throw new Error("انتهت مهلة الاتصال (تحقق من الإنترنت)");
+      throw e;
     }
   }
 
-  // نجرب jsDelivr أولاً ثم gstatic ثم unpkg
-  const cdnPairs = [
-    ["https://cdn.jsdelivr.net/npm/firebase@9.23.0/firebase-app-compat.js", "https://cdn.jsdelivr.net/npm/firebase@9.23.0/firebase-firestore-compat.js"],
-    ["https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js", "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"],
-    ["https://unpkg.com/firebase@9.23.0/firebase-app-compat.js", "https://unpkg.com/firebase@9.23.0/firebase-firestore-compat.js"]
-  ];
-
-  function tryLoad(index) {
-    if (index >= cdnPairs.length) {
-      grid.innerHTML = `<div class="empty-msg" style="color:#b91c1c">تعذر تحميل مكتبة Firebase من جميع الخوادم. تحقق من اتصالك بالإنترنت.</div>`;
-      return;
-    }
-    const [appUrl, fsUrl] = cdnPairs[index];
-    loadScript(appUrl, function() {
-      loadScript(fsUrl, initFirebase, function() { tryLoad(index + 1); });
-    }, function() { tryLoad(index + 1); });
+  function parseDoc(doc) {
+    const id = doc.name.split("/").pop();
+    const f = doc.fields || {};
+    return {
+      id,
+      name: f.name?.stringValue || "",
+      price: f.price ? Number(f.price.integerValue || f.price.doubleValue || 0) : 0,
+      cat: f.cat?.stringValue || "",
+      unit: f.unit?.stringValue || "",
+      img: f.img?.stringValue || ""
+    };
   }
-  tryLoad(0);
 
-  function fetchProducts() {
-    if (!db) return;
-    grid.innerHTML = `<div class="empty-msg">جاري جلب المنتجات...</div>`;
-    db.collection("products").get().then(snap => {
-      products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  function encodeFields(data) {
+    return {
+      fields: {
+        name: { stringValue: String(data.name || "") },
+        price: { integerValue: String(Math.round(Number(data.price) || 0)) },
+        cat: { stringValue: String(data.cat || "fruits") },
+        unit: { stringValue: String(data.unit || "") },
+        img: { stringValue: String(data.img || "") }
+      }
+    };
+  }
+
+  async function fetchProducts() {
+    grid.innerHTML = `<div class="empty-msg">جاري جلب المنتجات من Firebase...</div>`;
+    try {
+      const data = await apiFetch(`${BASE}/products?key=${API_KEY}`);
+      const docs = data.documents || [];
+      products = docs.map(parseDoc);
       renderProducts();
       renderAdminList();
-    }).catch(e => {
-      grid.innerHTML = `<div class="empty-msg" style="color:#b91c1c">خطأ في قاعدة البيانات: ${e.code || e.message}<br>تأكد من الضغط على Publish في تبويب Rules بـ Firebase.</div>`;
-    });
+    } catch (e) {
+      grid.innerHTML = `<div class="empty-msg" style="color:#b91c1c">خطأ في قاعدة البيانات:<br>${e.message}<br><small>تأكد من الضغط على Publish في Rules ومن الإنترنت.</small></div>`;
+    }
   }
 
   function renderProducts() {
     const q = (searchInput.value || "").trim().toLowerCase();
     const filtered = products.filter(p => (currentCat === "all" || p.cat === currentCat) && (p.name || "").toLowerCase().includes(q));
     if (!filtered.length) {
-      grid.innerHTML = `<div class="empty-msg">لا توجد منتجات. افتح "إدارة" واستورد المنتجات.</div>`;
+      grid.innerHTML = `<div class="empty-msg">لا توجد منتجات بعد.<br>اضغط على "إدارة ⚙️" ثم "استيراد 8 منتجات".</div>`;
       return;
     }
     grid.innerHTML = filtered.map(p => `
@@ -265,18 +258,27 @@
   };
   window.closeCart = () => document.getElementById("cartModal").classList.remove("open");
 
-  window.submitOrder = function() {
+  window.submitOrder = async function() {
     if (!cart.length) return alert("السلة فارغة!");
-    if (!db) return alert("قاعدة البيانات لم تجهز بعد");
     const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
-    db.collection("orders").add({
-      items: cart, total, status: "جديد",
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    }).then(() => {
+    const summary = cart.map(i => `${i.name} x${i.qty}`).join(" | ");
+    try {
+      await apiFetch(`${BASE}/orders?key=${API_KEY}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: {
+            status: { stringValue: "جديد" },
+            total: { integerValue: String(total) },
+            summary: { stringValue: summary },
+            createdAt: { timestampValue: new Date().toISOString() }
+          }
+        })
+      });
       cart = []; cartBadge.textContent = "0";
       window.closeCart();
       showToast("تم حفظ طلبك في Firebase ✅");
-    }).catch(e => alert("تعذر حفظ الطلب: " + e.message));
+    } catch (e) { alert("تعذر حفظ الطلب: " + e.message); }
   };
 
   window.openAdminGate = function() {
@@ -315,8 +317,7 @@
     document.getElementById("saveBtn").textContent = "💾 حفظ التعديلات";
   };
 
-  window.saveProduct = function() {
-    if (!db) return alert("قاعدة البيانات لم تجهز بعد");
+  window.saveProduct = async function() {
     const id = document.getElementById("editId").value;
     const data = {
       name: document.getElementById("pName").value.trim(),
@@ -326,32 +327,43 @@
       img: document.getElementById("pImg").value.trim()
     };
     if (!data.name || !data.price) return alert("اكتب الاسم والسعر على الأقل");
-    const promise = id ? db.collection("products").doc(id).update(data) : db.collection("products").add(data);
-    promise.then(() => {
-      showToast(id ? "تم تعديل المنتج ✅" : "تم إضافة المنتج ✅");
+    try {
+      if (id) {
+        await apiFetch(`${BASE}/products/${id}?key=${API_KEY}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(encodeFields(data))
+        });
+        showToast("تم تعديل المنتج ✅");
+      } else {
+        await apiFetch(`${BASE}/products?key=${API_KEY}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(encodeFields(data))
+        });
+        showToast("تم إضافة المنتج ✅");
+      }
       document.getElementById("editId").value = "";
       document.getElementById("pName").value = "";
       document.getElementById("pPrice").value = "";
       document.getElementById("pUnit").value = "";
       document.getElementById("pImg").value = "";
       document.getElementById("saveBtn").textContent = "➕ إضافة المنتج إلى Firebase";
-      fetchProducts();
-    }).catch(e => alert("خطأ: " + e.message));
+      await fetchProducts();
+    } catch (e) { alert("خطأ: " + e.message); }
   };
 
-  window.deleteProduct = function(id) {
-    if (!db) return;
+  window.deleteProduct = async function(id) {
     if (!confirm("هل أنت متأكد من حذف هذا المنتج؟")) return;
-    db.collection("products").doc(id).delete().then(() => {
+    try {
+      await apiFetch(`${BASE}/products/${id}?key=${API_KEY}`, { method: "DELETE" });
       showToast("تم الحذف 🗑️");
-      fetchProducts();
-    }).catch(e => alert("خطأ: " + e.message));
+      await fetchProducts();
+    } catch (e) { alert("خطأ: " + e.message); }
   };
 
-  window.bulkImport = function() {
-    if (!db) return alert("قاعدة البيانات لم تجهز بعد");
+  window.bulkImport = async function() {
     const defaults = [
       { name: "تفاح أحمر بلدي", price: 350, cat: "fruits", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=400&q=80" },
       { name: "بيض بلدي طازج", price: 550, cat: "dairy", unit: "دج / طبق", img: "https://images.unsplash.com/photo-1506976785307-8732e854ad03?auto=format&fit=crop&w=400&q=80" },
       { name: "بروكلي أخضر", price: 280, cat: "veggies", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1459411621453-7b03977f4bfc?auto=format&fit=crop&w=400&q=80" },
-      { name: "طماطم حمراء", price: 120, cat: "veggies", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1546094096-0df4bcaaa337?auto=format&fit=crop&w=400&q
