@@ -41,10 +41,10 @@
   .prod-price small { font-weight:400; color:var(--muted); font-size:0.7rem; }
   .add-btn { width:30px; height:30px; border-radius:50%; border:none; background:var(--primary); color:#fff; font-size:1.1rem; font-weight:bold; cursor:pointer; }
   .bottom-nav { position:fixed; bottom:0; width:100%; max-width:430px; background:#fff; display:flex; justify-content:space-around; align-items:center; padding:10px 0 14px; box-shadow:0 -4px 20px rgba(0,0,0,0.06); border-top-left-radius:24px; border-top-right-radius:24px; z-index:20; }
-  .nav-item { display:flex; flex-direction:column; align-items:center; gap:2px; color:var(--muted); font-size:0.72rem; font-weight:700; cursor:pointer; text-decoration:none; background:none; border:none; }
+  .nav-item { display:flex; flex-direction:column; align-items:center; gap:2px; color:var(--muted); font-size:0.72rem; font-weight:700; cursor:pointer; text-decoration:none; background:none; border:none; position:relative; }
   .nav-item.active { color:var(--primary); }
   .nav-icon { font-size:1.25rem; }
-  .cart-badge { position:absolute; top:-4px; right:-8px; background:#e63946; color:#fff; font-size:0.65rem; width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; }
+  .cart-badge { position:absolute; top:-4px; left:-8px; background:#e63946; color:#fff; font-size:0.65rem; width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; }
   .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:50; display:none; align-items:flex-end; justify-content:center; }
   .modal-overlay.open { display:flex; }
   .modal-content { background:#fff; width:100%; max-width:430px; border-top-left-radius:24px; border-top-right-radius:24px; padding:20px; max-height:85vh; overflow-y:auto; }
@@ -56,9 +56,10 @@
   .small-btn { padding:4px 8px; border-radius:8px; border:none; cursor:pointer; font-size:0.75rem; font-weight:700; }
   .edit-btn { background:#fef08a; color:#854d0e; }
   .del-btn { background:#fecaca; color:#991b1b; }
-  .toast { position:fixed; bottom:85px; left:50%; transform:translateX(-50%); background:var(--primary); color:#fff; padding:8px 18px; border-radius:20px; font-size:0.82rem; font-weight:700; opacity:0; transition:opacity 0.3s; z-index:60; white-space:nowrap; }
+  .toast { position:fixed; bottom:85px; left:50%; transform:translateX(-50%); background:var(--primary); color:#fff; padding:8px 18px; border-radius:20px; font-size:0.82rem; font-weight:700; opacity:0; transition:opacity 0.3s; z-index:60; white-space:nowrap; max-width:90%; text-align:center; }
   .toast.show { opacity:1; }
-  .empty-msg { text-align:center; padding:30px; color:var(--muted); font-size:0.9rem; grid-column:span 2; line-height:1.8; }
+  .status-note { margin:0 16px 10px; padding:6px 10px; border-radius:10px; background:#fef9c3; color:#854d0e; font-size:0.72rem; display:none; }
+  .empty-msg { text-align:center; padding:20px; color:var(--muted); font-size:0.9rem; grid-column:span 2; line-height:1.8; }
 </style>
 </head>
 <body>
@@ -94,7 +95,8 @@
   </div>
 
   <div class="section-head" id="products"><h3>المنتجات المتوفرة</h3></div>
-  <div class="products-grid" id="productsGrid"><div class="empty-msg">جاري تحميل المنتجات...</div></div>
+  <div class="status-note" id="statusNote"></div>
+  <div class="products-grid" id="productsGrid"></div>
 
   <div class="bottom-nav">
     <a href="#" class="nav-item active"><span class="nav-icon">🏠</span><span>الرئيسية</span></a>
@@ -122,7 +124,7 @@
       <h3>لوحة إدارة المنتجات ⚙️</h3>
       <button onclick="closeAdmin()" style="background:none;border:none;font-size:1.3rem;">✕</button>
     </div>
-    <button class="admin-btn" style="background:#1e3a8a;" onclick="bulkImport()">⬇️ استيراد 8 منتجات جاهزة دفعة واحدة</button>
+    <button class="admin-btn" style="background:#1e3a8a;" onclick="bulkImport()">⬇️ مزامنة / استيراد 8 منتجات إلى Firebase</button>
     <hr style="margin:10px 0; border:none; border-top:1px solid #ddd;">
     <input type="hidden" id="editId">
     <input class="admin-input" id="pName" placeholder="اسم المنتج">
@@ -144,35 +146,57 @@
 <div class="toast" id="toast">تم ✅</div>
 
 <script>
+  // منتجات احتياطية تظهر فوراً حتى لو تعذر الاتصال بـ Firebase
+  const DEFAULT_PRODUCTS = [
+    { id: "local-1", name: "تفاح أحمر بلدي", price: 350, cat: "fruits", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=400&q=80" },
+    { id: "local-2", name: "بيض بلدي طازج", price: 550, cat: "dairy", unit: "دج / طبق", img: "https://images.unsplash.com/photo-1506976785307-8732e854ad03?auto=format&fit=crop&w=400&q=80" },
+    { id: "local-3", name: "بروكلي أخضر", price: 280, cat: "veggies", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1459411621453-7b03977f4bfc?auto=format&fit=crop&w=400&q=80" },
+    { id: "local-4", name: "طماطم حمراء", price: 120, cat: "veggies", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1546094096-0df4bcaaa337?auto=format&fit=crop&w=400&q=80" },
+    { id: "local-5", name: "عسل جبلي أصلي", price: 2800, cat: "pantry", unit: "دج / لتر", img: "https://images.unsplash.com/photo-1587049352847-4a222e784d38?auto=format&fit=crop&w=400&q=80" },
+    { id: "local-6", name: "جزر طازج", price: 140, cat: "veggies", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?auto=format&fit=crop&w=400&q=80" },
+    { id: "local-7", name: "موز مغربي", price: 450, cat: "fruits", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&w=400&q=80" },
+    { id: "local-8", name: "زيت زيتون المريج", price: 1300, cat: "pantry", unit: "دج / لتر", img: "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=400&q=80" }
+  ];
+
   const PROJECT_ID = "mrej-store";
   const API_KEY = "AIzaSyDz-kj2dEll3g_60s2JZ9Ww3ubEP0yT7VY";
-  const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+  const BASE = "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
   const ADMIN_PIN = "1234";
 
-  let products = [], cart = [], currentCat = "all";
+  let products = DEFAULT_PRODUCTS.slice();
+  let cart = [];
+  let currentCat = "all";
+
   const grid = document.getElementById("productsGrid");
   const searchInput = document.getElementById("searchInput");
   const cartBadge = document.getElementById("cartBadge");
   const toast = document.getElementById("toast");
+  const statusNote = document.getElementById("statusNote");
 
   function showToast(msg) {
     toast.textContent = msg;
     toast.classList.add("show");
-    setTimeout(() => toast.classList.remove("show"), 2000);
+    setTimeout(() => toast.classList.remove("show"), 2200);
   }
 
-  async function apiFetch(url, options = {}) {
+  function showStatus(msg) {
+    statusNote.textContent = msg;
+    statusNote.style.display = "block";
+  }
+
+  async function apiFetch(url, options) {
+    options = options || {};
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), 10000);
     try {
-      const res = await fetch(url, { ...options, signal: controller.signal });
+      const res = await fetch(url, Object.assign({}, options, { signal: controller.signal }));
       clearTimeout(timer);
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error?.message || ("HTTP " + res.status));
+      if (!res.ok) throw new Error((json.error && json.error.message) || ("HTTP " + res.status));
       return json;
     } catch (e) {
       clearTimeout(timer);
-      if (e.name === "AbortError") throw new Error("انتهت مهلة الاتصال (تحقق من الإنترنت)");
+      if (e.name === "AbortError") throw new Error("انتهت مهلة الاتصال بـ Firebase");
       throw e;
     }
   }
@@ -181,12 +205,12 @@
     const id = doc.name.split("/").pop();
     const f = doc.fields || {};
     return {
-      id,
-      name: f.name?.stringValue || "",
+      id: id,
+      name: (f.name && f.name.stringValue) || "",
       price: f.price ? Number(f.price.integerValue || f.price.doubleValue || 0) : 0,
-      cat: f.cat?.stringValue || "",
-      unit: f.unit?.stringValue || "",
-      img: f.img?.stringValue || ""
+      cat: (f.cat && f.cat.stringValue) || "",
+      unit: (f.unit && f.unit.stringValue) || "",
+      img: (f.img && f.img.stringValue) || ""
     };
   }
 
@@ -202,24 +226,15 @@
     };
   }
 
-  async function fetchProducts() {
-    grid.innerHTML = `<div class="empty-msg">جاري جلب المنتجات من Firebase...</div>`;
-    try {
-      const data = await apiFetch(`${BASE}/products?key=${API_KEY}`);
-      const docs = data.documents || [];
-      products = docs.map(parseDoc);
-      renderProducts();
-      renderAdminList();
-    } catch (e) {
-      grid.innerHTML = `<div class="empty-msg" style="color:#b91c1c">خطأ في قاعدة البيانات:<br>${e.message}<br><small>تأكد من الضغط على Publish في Rules ومن الإنترنت.</small></div>`;
-    }
-  }
-
   function renderProducts() {
     const q = (searchInput.value || "").trim().toLowerCase();
-    const filtered = products.filter(p => (currentCat === "all" || p.cat === currentCat) && (p.name || "").toLowerCase().includes(q));
+    const filtered = products.filter(p => {
+      const okCat = currentCat === "all" || p.cat === currentCat;
+      const okSearch = (p.name || "").toLowerCase().includes(q);
+      return okCat && okSearch;
+    });
     if (!filtered.length) {
-      grid.innerHTML = `<div class="empty-msg">لا توجد منتجات بعد.<br>اضغط على "إدارة ⚙️" ثم "استيراد 8 منتجات".</div>`;
+      grid.innerHTML = '<div class="empty-msg">لا توجد منتجات مطابقة للبحث.</div>';
       return;
     }
     grid.innerHTML = filtered.map(p => `
@@ -235,35 +250,58 @@
           <div class="prod-price">${p.price} <small>${p.unit || ''}</small></div>
           <button class="add-btn" onclick="addToCart('${p.id}')">+</button>
         </div>
-      </div>`).join("");
+      </div>
+    `).join("");
+  }
+
+  async function syncFromFirebase() {
+    try {
+      const data = await apiFetch(BASE + "/products?key=" + API_KEY);
+      const docs = data.documents || [];
+      if (docs.length > 0) {
+        products = docs.map(parseDoc);
+        renderProducts();
+        renderAdminList();
+        statusNote.style.display = "none";
+      } else {
+        showStatus("قاعدة البيانات فارغة حالياً؛ افتح ⚙️ إدارة ثم اضغط استيراد المنتجات.");
+      }
+    } catch (e) {
+      showStatus("يتم العرض محلياً (تعذر الاتصال بـ Firebase: " + e.message + ")");
+    }
   }
 
   window.addToCart = function(id) {
-    const prod = products.find(p => p.id === id); if (!prod) return;
-    const ex = cart.find(i => i.id === id); if (ex) ex.qty++; else cart.push({ id: prod.id, name: prod.name, price: Number(prod.price) || 0, qty: 1 });
+    const prod = products.find(p => p.id === id);
+    if (!prod) return;
+    const ex = cart.find(i => i.id === id);
+    if (ex) ex.qty++;
+    else cart.push({ id: prod.id, name: prod.name, price: Number(prod.price) || 0, qty: 1 });
     cartBadge.textContent = cart.reduce((s, i) => s + i.qty, 0);
-    showToast(`تمت إضافة ${prod.name} للسلة ✅`);
+    showToast("تمت إضافة " + prod.name + " للسلة ✅");
   };
 
   window.openCart = function() {
     const list = document.getElementById("cartItemsList");
     if (!cart.length) {
-      list.innerHTML = `<p style="color:#64748b;">السلة فارغة.</p>`;
+      list.innerHTML = '<p style="color:#64748b;">السلة فارغة.</p>';
       document.getElementById("cartTotal").textContent = "";
     } else {
       list.innerHTML = cart.map(i => `<div class="cart-item"><span>${i.name} × ${i.qty}</span><strong>${i.price * i.qty} دج</strong></div>`).join("");
-      document.getElementById("cartTotal").textContent = `المجموع: ${cart.reduce((s, i) => s + i.price * i.qty, 0)} دج`;
+      document.getElementById("cartTotal").textContent = "المجموع: " + cart.reduce((s, i) => s + i.price * i.qty, 0) + " دج";
     }
     document.getElementById("cartModal").classList.add("open");
   };
-  window.closeCart = () => document.getElementById("cartModal").classList.remove("open");
+  window.closeCart = function() {
+    document.getElementById("cartModal").classList.remove("open");
+  };
 
   window.submitOrder = async function() {
     if (!cart.length) return alert("السلة فارغة!");
     const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
-    const summary = cart.map(i => `${i.name} x${i.qty}`).join(" | ");
+    const summary = cart.map(i => i.name + " x" + i.qty).join(" | ");
     try {
-      await apiFetch(`${BASE}/orders?key=${API_KEY}`, {
+      await apiFetch(BASE + "/orders?key=" + API_KEY, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -275,10 +313,13 @@
           }
         })
       });
-      cart = []; cartBadge.textContent = "0";
+      cart = [];
+      cartBadge.textContent = "0";
       window.closeCart();
       showToast("تم حفظ طلبك في Firebase ✅");
-    } catch (e) { alert("تعذر حفظ الطلب: " + e.message); }
+    } catch (e) {
+      alert("تعذر حفظ الطلب: " + e.message);
+    }
   };
 
   window.openAdminGate = function() {
@@ -288,12 +329,14 @@
       document.getElementById("adminModal").classList.add("open");
     } else if (pin !== null) alert("رمز خاطئ!");
   };
-  window.closeAdmin = () => document.getElementById("adminModal").classList.remove("open");
+  window.closeAdmin = function() {
+    document.getElementById("adminModal").classList.remove("open");
+  };
 
   function renderAdminList() {
     const box = document.getElementById("adminList");
     if (!products.length) {
-      box.innerHTML = `<p style="color:#64748b;font-size:0.8rem;">لا توجد منتجات بعد.</p>`;
+      box.innerHTML = '<p style="color:#64748b;font-size:0.8rem;">لا توجد منتجات بعد.</p>';
       return;
     }
     box.innerHTML = products.map(p => `
@@ -303,11 +346,13 @@
           <button class="small-btn edit-btn" onclick="editProduct('${p.id}')">تعديل</button>
           <button class="small-btn del-btn" onclick="deleteProduct('${p.id}')">حذف</button>
         </div>
-      </div>`).join("");
+      </div>
+    `).join("");
   }
 
   window.editProduct = function(id) {
-    const p = products.find(x => x.id === id); if (!p) return;
+    const p = products.find(x => x.id === id);
+    if (!p) return;
     document.getElementById("editId").value = p.id;
     document.getElementById("pName").value = p.name || "";
     document.getElementById("pPrice").value = p.price || "";
@@ -320,50 +365,4 @@
   window.saveProduct = async function() {
     const id = document.getElementById("editId").value;
     const data = {
-      name: document.getElementById("pName").value.trim(),
-      price: Number(document.getElementById("pPrice").value),
-      cat: document.getElementById("pCat").value,
-      unit: document.getElementById("pUnit").value.trim(),
-      img: document.getElementById("pImg").value.trim()
-    };
-    if (!data.name || !data.price) return alert("اكتب الاسم والسعر على الأقل");
-    try {
-      if (id) {
-        await apiFetch(`${BASE}/products/${id}?key=${API_KEY}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(encodeFields(data))
-        });
-        showToast("تم تعديل المنتج ✅");
-      } else {
-        await apiFetch(`${BASE}/products?key=${API_KEY}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(encodeFields(data))
-        });
-        showToast("تم إضافة المنتج ✅");
-      }
-      document.getElementById("editId").value = "";
-      document.getElementById("pName").value = "";
-      document.getElementById("pPrice").value = "";
-      document.getElementById("pUnit").value = "";
-      document.getElementById("pImg").value = "";
-      document.getElementById("saveBtn").textContent = "➕ إضافة المنتج إلى Firebase";
-      await fetchProducts();
-    } catch (e) { alert("خطأ: " + e.message); }
-  };
-
-  window.deleteProduct = async function(id) {
-    if (!confirm("هل أنت متأكد من حذف هذا المنتج؟")) return;
-    try {
-      await apiFetch(`${BASE}/products/${id}?key=${API_KEY}`, { method: "DELETE" });
-      showToast("تم الحذف 🗑️");
-      await fetchProducts();
-    } catch (e) { alert("خطأ: " + e.message); }
-  };
-
-  window.bulkImport = async function() {
-    const defaults = [
-      { name: "تفاح أحمر بلدي", price: 350, cat: "fruits", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?auto=format&fit=crop&w=400&q=80" },
-      { name: "بيض بلدي طازج", price: 550, cat: "dairy", unit: "دج / طبق", img: "https://images.unsplash.com/photo-1506976785307-8732e854ad03?auto=format&fit=crop&w=400&q=80" },
-      { name: "بروكلي أخضر", price: 280, cat: "veggies", unit: "دج / كغ", img: "https://images.unsplash.com/photo-1459411621453-7b03977f4bfc?auto=format&fit=crop&w=400&q=80" },
+   
